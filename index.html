@@ -117,7 +117,7 @@ input[type=text]{font:inherit;padding:11px 12px;border-radius:10px;border:0;back
     </div>
     <div id="tables"><div class="panel muted">Wczytuję stoły…</div></div>
     <p class="muted" style="text-align:center"><a href="lokalna.html" style="color:#fff">Gra na jednym urządzeniu (bez internetu) →</a></p>
-    <p class="muted" style="text-align:center;font-size:11px" id="ver">strona 1.6 · serwer: sprawdzam…</p>
+    <p class="muted" style="text-align:center;font-size:11px" id="ver">strona 1.7 · serwer: sprawdzam…</p>
   </section>
 
   <!-- POCZEKALNIA -->
@@ -189,7 +189,7 @@ socket.on('err',m=>toast(m));
 socket.on('noroom',m=>{toast(m);goHome();});
 socket.on('err',m=>{if(!S&&room){room=null;store.set('ogor_room',null);}});
 socket.on('kicked',m=>{toast(m);goHome();});
-const PAGE_VER='1.6';let serverVer=null;
+const PAGE_VER='1.7';let serverVer=null;
 socket.on('hello',h=>{serverVer=h&&h.version;$('ver').textContent=`strona ${PAGE_VER} · serwer ${serverVer||'stary'}`+(serverVer===PAGE_VER?' ✓':' ⚠️ podmień server.js');});
 setTimeout(()=>{if(!serverVer)$('ver').textContent=`strona ${PAGE_VER} · serwer STARY ⚠️ podmień server.js na GitHubie`;},5000);
 let chat=[],unread=0,chatOpen=false,pendingChat=null;
@@ -312,7 +312,8 @@ function summaryHTML(isHost){
   let h=`<h2>Koniec rozdania ${m.round}</h2>
     <p>${m.losers.length>1?'Remis na najwyższej karcie – przegrywają wszyscy:':'Przegrywa:'}<br>${lines}</p>
     ${m.doubled?`<p>🟣 ${esc(m.c2name)} zachował 2♣ do końca – punkty przegranego razy 2!</p>`:''}
-    ${m.playoff?`<p>⚔️ <b>Dogrywka!</b> Wszyscy pozostali przekroczyli ${S.limit-1} pkt jednocześnie – grają kolejne rozdanie. Kto w nim przegra, odpada.</p>`:''}
+    ${m.playoff?`<p>⚔️ <b>Dogrywka!</b> Wszyscy pozostali przekroczyli ${S.limit-1} pkt jednocześnie z taką samą najmniejszą liczbą punktów – grają kolejne rozdanie. Kto w nim przegra, odpada.</p>`:''}
+    ${m.saved?`<p>📉 Wszyscy pozostali przekroczyli ${S.limit-1} pkt jednocześnie – wygrywa <b>${esc(m.saved)}</b>, bo ma najmniej punktów.</p>`:''}
     ${m.outs.length?`<p>❌ Odpada: <b>${m.outs.map(esc).join(', ')}</b></p>`:''}
     <table>${rows}</table>`;
   if(S.phase==='over'){
@@ -351,7 +352,7 @@ function showRules(){
     <li>Kolejną lewę zaczyna ten, kto jako ostatni położył najwyższą kartę. Wyjątek: kto wyrzucił 2♣, ten zaczyna następną lewę.</li>
     <li>Po 5 lewach każdemu zostaje jedna karta. W ostatniej rundzie wszyscy ją wykładają – przegrywa ten, kto ma <b>najwyższą</b>. Przy remisie przegrywają <b>wszyscy</b> z najwyższą kartą, a następne rozdanie zaczyna ten z nich, kto ma więcej punktów (przy równych – ten, kto siedział dalej od wychodzącego). Przegrany dostaje tyle punktów karnych, ile jest warta jego karta. Pozostali nie dostają nic.</li>
     <li>Jeśli ktoś zachował <b>2♣ do samego końca</b>, punkty przegranego liczą się <b>x2</b>.</li>
-    <li>Kto zbierze <b>21 lub więcej</b> punktów, odpada. Wygrywa ostatni gracz, który został w grze. Jeśli wszyscy pozostali przekroczą limit w tym samym rozdaniu, grają <b>dogrywkę</b> – kto ją przegra, odpada.</li>
+    <li>Kto zbierze <b>21 lub więcej</b> punktów, odpada. Wygrywa ostatni gracz, który został w grze. Jeśli wszyscy pozostali przekroczą limit w tym samym rozdaniu, wygrywa ten, kto ma <b>najmniej punktów</b>; przy równej liczbie punktów grają <b>dogrywkę</b> – kto ją przegra, odpada.</li>
     </ul><div class="acts"><button id="mClose">Zamknij</button></div>`);
 }
 </script>

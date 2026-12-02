@@ -430,12 +430,16 @@ function endRound(_hi,_card,doubled,c2p){
   let alive=G.players.filter(p=>!p.out);
   // Wszyscy pozostali odpadliby naraz -> dogrywka między nimi
   let playoff=false;
+  let saved=null;
   if(alive.length===0){
-    playoff=true;
-    for(const t of losers)G.players[t.p].out=false;
-    outs.length=0;
+    // Wszyscy pozostali przekroczyli limit naraz: wygrywa ten, kto ma najmniej punktów; przy remisie – dogrywka
+    const mn=Math.min(...losers.map(t=>G.players[t.p].points));
+    const best=losers.filter(t=>G.players[t.p].points===mn);
+    for(const t of best)G.players[t.p].out=false;
+    outs.length=0;for(const t of losers)if(G.players[t.p].out)outs.push(G.players[t.p].name);
     alive=G.players.filter(p=>!p.out);
-    log('Wszyscy pozostali przekroczyli limit naraz – dogrywka!');
+    if(best.length>1){playoff=true;log('Wszyscy przekroczyli limit, remis na najmniejszej liczbie punktów – dogrywka!');}
+    else{saved=G.players[best[0].p].name;log(`Wszyscy przekroczyli limit – ${saved} ma najmniej punktów.`);}
   }
   // Kto odpadł jako pierwszy, ten zaczyna następną grę (przy kilku naraz: więcej pkt, potem dalej od wychodzącego)
   if(outs.length&&G.firstOut==null){
@@ -445,7 +449,8 @@ function endRound(_hi,_card,doubled,c2p){
   let html=`<h2>Koniec rozdania ${G.roundNo}</h2>
     <p>${losers.length>1?'Remis na najwyższej karcie – przegrywają wszyscy:':'Przegrywa:'}<br>${lines.join('<br>')}</p>
     ${doubled?`<p>🟣 ${esc(G.players[c2p].name)} zachował 2♣ do końca – punkty przegranego razy 2!</p>`:''}
-    ${playoff?`<p>⚔️ <b>Dogrywka!</b> Wszyscy pozostali przekroczyli ${LIMIT-1} pkt jednocześnie – grają kolejne rozdanie. Kto w nim przegra, odpada.</p>`:''}
+    ${playoff?`<p>⚔️ <b>Dogrywka!</b> Wszyscy pozostali przekroczyli ${LIMIT-1} pkt jednocześnie z taką samą najmniejszą liczbą punktów – grają kolejne rozdanie. Kto w nim przegra, odpada.</p>`:''}
+    ${saved?`<p>📉 Wszyscy pozostali przekroczyli ${LIMIT-1} pkt jednocześnie – wygrywa <b>${esc(saved)}</b>, bo ma najmniej punktów.</p>`:''}
     ${outs.length?`<p>❌ Odpada: <b>${outs.map(esc).join(', ')}</b> (${LIMIT} pkt lub więcej).</p>`:''}
     <table>${rows}</table>`;
   if(alive.length<=1){
@@ -543,7 +548,7 @@ function showRules(){
     <li>Kolejną lewę zaczyna ten, kto jako ostatni położył najwyższą kartę. Wyjątek: kto wyrzucił 2♣, ten zaczyna następną lewę.</li>
     <li>Po 5 lewach każdemu zostaje jedna karta. W ostatniej rundzie wszyscy po prostu ją wykładają – przegrywa ten, kto ma <b>najwyższą</b>. Przy remisie przegrywają <b>wszyscy</b> z najwyższą kartą, a następne rozdanie zaczyna ten z nich, kto ma więcej punktów (przy równych – ten, kto siedział dalej od wychodzącego). Przegrany dostaje tyle punktów karnych, ile jest warta jego karta. Pozostali nie dostają nic.</li>
     <li>Jeśli ktoś zachował <b>2♣ do samego końca</b> (została mu jako ostatnia karta), punkty przegranego liczą się <b>x2</b>.</li>
-    <li>Kto zbierze <b>21 lub więcej</b> punktów, odpada. Wygrywa ostatni gracz, który został w grze. Jeśli wszyscy pozostali przekroczą limit w tym samym rozdaniu, grają <b>dogrywkę</b> – kto ją przegra, odpada.</li>
+    <li>Kto zbierze <b>21 lub więcej</b> punktów, odpada. Wygrywa ostatni gracz, który został w grze. Jeśli wszyscy pozostali przekroczą limit w tym samym rozdaniu, wygrywa ten, kto ma <b>najmniej punktów</b>; przy równej liczbie punktów grają <b>dogrywkę</b> – kto ją przegra, odpada.</li>
     </ul><div class="acts"><button id="mClose">Zamknij</button></div>`);
   $('mClose').onclick=()=>{if(prev){openModal(prev);rebindAfterRules();}else closeModal();};
 }

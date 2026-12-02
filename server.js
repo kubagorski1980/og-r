@@ -18,7 +18,7 @@ app.get('/:f', (req, res, next) => {
   const p = pagePath(req.params.f); if (!p) return next();
   res.set('Cache-Control', 'no-cache'); res.sendFile(p);
 });
-const VERSION = '1.6';  // musi zgadzać się z PAGE_VER w index.html
+const VERSION = '1.7';  // musi zgadzać się z PAGE_VER w index.html
 app.get('/health', (req, res) => res.send('ok'));
 app.get('/version', (req, res) => res.json({ server: VERSION, czat: true }));
 const server = http.createServer(app);
@@ -158,11 +158,16 @@ function endRound(R, c2) {
     log(R, `Rozdanie ${R.roundNo}: przegrywa ${P.name} (${cname(t.c)}) +${pts} pkt${c2 ? ' (x2)' : ''}.`);
   }
   let alive = R.players.filter(p => !p.out);
-  if (alive.length === 0) {               // wszyscy pozostali odpadliby naraz -> dogrywka
-    sum.playoff = true; sum.outs = [];
-    for (const t of losers) R.players[t.p].out = false;
+  if (alive.length === 0) {
+    // Wszyscy pozostali przekroczyli limit naraz: wygrywa ten, kto ma najmniej punktów.
+    // Przy równej najmniejszej liczbie punktów – dogrywka między nimi.
+    const mn = Math.min(...losers.map(t => R.players[t.p].points));
+    const best = losers.filter(t => R.players[t.p].points === mn);
+    for (const t of best) R.players[t.p].out = false;
+    sum.outs = losers.filter(t => R.players[t.p].out).map(t => R.players[t.p].name);
     alive = R.players.filter(p => !p.out);
-    log(R, 'Wszyscy pozostali przekroczyli limit naraz – dogrywka!');
+    if (best.length > 1) { sum.playoff = true; log(R, 'Wszyscy przekroczyli limit, remis na najmniejszej liczbie punktów – dogrywka!'); }
+    else { sum.saved = R.players[best[0].p].name; log(R, `Wszyscy przekroczyli limit – ${sum.saved} ma najmniej punktów.`); }
   }
   if (sum.outs.length && R.firstOutId == null) {   // pierwszy odpadły (przy kilku: więcej pkt, potem dalej od wychodzącego)
     let f = null;
@@ -401,4 +406,4 @@ setInterval(() => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log('Ogór działa na porcie ' + PORT));
-module.exports = { server, rooms, T };
+module.exports = { server, rooms, T, _endRound: endRound };  // _endRound: do testów
