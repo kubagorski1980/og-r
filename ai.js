@@ -4,7 +4,7 @@
    najniższą kartę, ten nie ma nic niższego i nie ma 2♣).
    Dla każdego dozwolonego ruchu losuje kilkaset możliwych rozkładów kart rywali,
    rozgrywa resztę rozdania i wybiera ruch z najmniejszą oczekiwaną stratą
-   (punkty karne, ryzyko odpadnięcia, punkty dla rywali). */
+   (wynik gry, a w trakcie gry punkty własne i rywali). */
 (function (root) {
   "use strict";
   const SUITS = ['♣', '♦', '♥', '♠'];
@@ -47,6 +47,40 @@
     return b;
   }
 
+  // Najwyżej 4 rywali może dostać po 28 pkt z wagą do 0,5.
+  // Wygrana i odpadnięcie mają więc większą wagę niż dowolny bilans punktów.
+  const END_COST = 64;
+
+  // fin zawiera ostatnie karty tylko aktywnych graczy, tak jak w endRound na serwerze.
+  function roundCost(S, fin) {
+    const top = Math.max(...fin.map(t => t.c.r));
+    const mult = fin.some(t => is2C(t.c)) ? 2 : 1;
+    const scores = fin.map(({ p, c }) => {
+      const pts = c.r === top ? top * mult : 0;
+      return { p, pts, total: S.players[p].points + pts };
+    });
+
+    // W dogrywce można już mieć >= limitu. Tylko przegrani rozdania mogą odpaść.
+    let alive = scores.filter(t => t.pts === 0 || t.total < S.limit);
+    const allOut = alive.length === 0;
+    if (allOut) {
+      const min = Math.min(...scores.map(t => t.total));
+      alive = scores.filter(t => t.total === min);
+    }
+    if (!alive.some(t => t.p === S.me)) return END_COST;
+    if (alive.length === 1) return -END_COST;
+    if (allOut) return 0; // remis na minimum – bot uczestniczy w dogrywce
+
+    // Gra trwa – zachowaj dotychczasowe wagi punktów.
+    let cost = 0;
+    for (const { p, pts } of scores) {
+      if (!pts) continue;
+      if (p === S.me) cost += pts;
+      else cost -= pts * (0.15 + 0.35 * Math.min(1, S.players[p].points / S.limit));
+    }
+    return cost;
+  }
+
   function simulate(S, H, me, move, rnd) {
     let trick = S.trick.slice(), pos = S.pos, order = S.order, trickNo = S.trickNo;
     const take = (p, c) => { const h = H[p]; h.splice(h.indexOf(c), 1); trick.push({ p, c }); pos++; };
@@ -60,17 +94,14 @@
         trickNo++; trick = []; pos = 0; order = activeFrom(S.players, lead);
         if (trickNo >= S.handN) {                    // ostatnia runda: wykładamy
           const fin = order.map(p => ({ p, c: H[p][0] }));
-          let t2 = 0; for (const t of fin) if (t.c.r > t2) t2 = t.c.r;
-          const mult = fin.some(t => is2C(t.c)) ? 2 : 1;
-          const res = {}; for (const t of fin) if (t.c.r === t2) res[t.p] = t.c.r * mult;
-          return res;
+          return roundCost(S, fin);
         }
         continue;
       }
       const p = order[pos];
       take(p, rolloutPick(H[p], trick, rnd));
     }
-    return {};
+    return 0;
   }
 
   function fullDeck() { const d = []; for (const s of SUITS) for (let r = 2; r <= 14; r++) d.push({ r, s }); return d; }
@@ -112,9 +143,6 @@
     if (cand.length === 1) return cand[0];
     const N = opts.samples || 400;
     const cost = new Array(cand.length).fill(0);
-    const myPts = S.players[me].points;
-    // im bliżej końca gry rywale, tym cenniejsze ich punkty
-    const oppW = p => 0.15 + 0.35 * Math.min(1, S.players[p].points / S.limit);
     let n = 0;
     for (let s = 0; s < N; s++) {
       const base = sampleHands(S, me, rnd); if (!base) continue;
@@ -122,14 +150,7 @@
       for (let m = 0; m < cand.length; m++) {
         const H = {}; for (const p in base) H[p] = base[p].slice();
         H[me] = S.hand.slice();
-        const res = simulate(S, H, me, cand[m], rnd);
-        let cst = 0;
-        for (const p in res) {
-          const pts = res[p];
-          if (+p === me) { cst += pts; if (myPts + pts >= S.limit) cst += 40; }
-          else cst -= pts * oppW(+p);
-        }
-        cost[m] += cst;
+        cost[m] += simulate(S, H, me, cand[m], rnd);
       }
     }
     if (!n) { let b = legal[0]; for (const c of legal) if (c.r > b.r) b = c; return b; }
@@ -139,6 +160,6 @@
   }
 
   const api = { choose, legalOf };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { ...api, _roundCost: roundCost };
   else root.OgorAI = api;
 })(typeof self !== 'undefined' ? self : this);
